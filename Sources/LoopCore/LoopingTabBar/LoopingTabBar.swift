@@ -108,22 +108,16 @@ public struct LoopingTabBar<Content: View>: View {
 					guard !Task.isCancelled else {
 						return
 					}
-					if shouldInitialScroll {
+					// Perform a one-time initial centering when geometry is available
+					if !didInitialCenter, tabCentersDictionary[selectedViewId] != nil {
 						scrollProxy.scrollTo(selectedViewId, anchor: .center)
-						shouldInitialScroll = false
+						didInitialCenter = true
 					}
 					updateIndicator()
 				}
 			}
 			.onAppear {
 				log("onAppear")
-				Task { @MainActor in
-					try? await Task.sleep(nanoseconds: 100_000_000)
-					guard !Task.isCancelled else {
-						return
-					}
-					shouldInitialScroll = true
-				}
 			}
 			.onChange(of: selectedViewId) { viewId in
 				withAnimation {
@@ -167,8 +161,8 @@ public struct LoopingTabBar<Content: View>: View {
 						}
 					}
 			})
-			.onChange(of: containerViewWidth) { _ in
-				log("onChange containerViewWidth")
+			.onChange(of: containerViewWidth) { newWidth in
+				log("onChange containerViewWidth: \(newWidth)")
 				updateEnableLoop()
 				scrollProxy.scrollTo(selectedViewId, anchor: .center)
 			}
@@ -192,7 +186,7 @@ public struct LoopingTabBar<Content: View>: View {
 			}
 		}
 		.onChange(of: contentViewWidth) { width in
-			log("contentViewWidth: \(width)")
+			log("onChange contentViewWidth: \(width)")
 			updateEnableLoop()
 		}
 	}
@@ -218,6 +212,7 @@ public struct LoopingTabBar<Content: View>: View {
 	@State private var indicatorUpdateTask: Task<Void, Never>?
 	@State private var isDragging = false
 	@State private var isDecelerating = false
+	@State private var didInitialCenter = false
 	private let items: [LoopingTabBarItem]
 	private let horizontalPadding: CGFloat
 	private let horizontalInsidePadding: CGFloat = 4.0
@@ -232,8 +227,6 @@ public struct LoopingTabBar<Content: View>: View {
 	/// NOTE: 複製セルごとに X 座標が異なるため、サフィックス付き viewId をキーとして使用
 	@State private var tabCentersDictionary: [String: CGFloat] = [:]
 	@State private var indicatorOffsetX: CGFloat = 0
-	/// onAppear時にスクロールするかどうかのフラグ
-	@State private var shouldInitialScroll = false
 	private let indicatorHeight: CGFloat
 	private let indicator: LoopingTabBarIndicator?
 	private let coordinateSpaceName = "TabBarCoordinate"
@@ -601,7 +594,13 @@ private struct LoopingItemXDimensionsPreferenceKey: PreferenceKey {
 
 #if DEBUG
 private struct TabRowForPreviews: View {
-	var indicator: LoopingTabBarIndicator?
+	init(
+		indicator: LoopingTabBarIndicator?,
+		customItems: [LoopingTabBarItem] = []
+	) {
+		self.indicator = indicator
+		self.items = customItems.isEmpty ? Self.defaultItems() : customItems
+	}
 	var body: some View {
 		ZStack {
 			Color.black
@@ -627,20 +626,24 @@ private struct TabRowForPreviews: View {
 		}
 	}
 	
-	@State private var items = [
-		LoopingTabBarItem(title: "abc"),
-		LoopingTabBarItem(title: "def"),
-		LoopingTabBarItem(title: "ghijk"),
-		LoopingTabBarItem(title: "lmnopq"),
-		LoopingTabBarItem(title: "rstuv"),
-		LoopingTabBarItem(title: "xyzåäö"),
-		LoopingTabBarItem(title: "ABC"),
-		LoopingTabBarItem(title: "DEF"),
-		LoopingTabBarItem(title: "GHIJK"),
-		LoopingTabBarItem(title: "LMNOPQ"),
-		LoopingTabBarItem(title: "RSTUV"),
-		LoopingTabBarItem(title: "XYZÅÄÖ"),
-	]
+	private var indicator: LoopingTabBarIndicator?
+	private var items: [LoopingTabBarItem]
+	private static func defaultItems() -> [LoopingTabBarItem] {
+		[
+			LoopingTabBarItem(title: "abc"),
+			LoopingTabBarItem(title: "def"),
+			LoopingTabBarItem(title: "ghijk"),
+			LoopingTabBarItem(title: "lmnopq"),
+			LoopingTabBarItem(title: "rstuv"),
+			LoopingTabBarItem(title: "xyzåäö"),
+			LoopingTabBarItem(title: "ABC"),
+			LoopingTabBarItem(title: "DEF"),
+			LoopingTabBarItem(title: "GHIJK"),
+			LoopingTabBarItem(title: "LMNOPQ"),
+			LoopingTabBarItem(title: "RSTUV"),
+			LoopingTabBarItem(title: "XYZÅÄÖ"),
+		]
+	}
 	@State private var selectedTab = 0
 	@State private var debug = false
 }
@@ -660,4 +663,19 @@ private struct TabRowForPreviews: View {
 #Preview("no indicator") {
 	TabRowForPreviews(indicator: nil)
 }
+
+#Preview("fewer tabs") {
+	TabRowForPreviews(
+		indicator: .init(color: .white),
+		customItems: [
+			LoopingTabBarItem(title: "abc"),
+			LoopingTabBarItem(title: "def"),
+			LoopingTabBarItem(title: "ghijk"),
+			LoopingTabBarItem(title: "lmnopq"),
+			LoopingTabBarItem(title: "rstuv"),
+			LoopingTabBarItem(title: "xyzåäöab"),
+		]
+	)
+}
 #endif
+
