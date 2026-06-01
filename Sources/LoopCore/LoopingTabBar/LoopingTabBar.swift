@@ -57,7 +57,7 @@ public struct LoopingTabBar<Content: View>: View {
 		ScrollViewReader { scrollProxy in
 			ScrollView(.horizontal, showsIndicators: false) {
 				mainHorizontalStack()
-					.frame(minWidth: containerViewWidth) // 最低でもコンテナと同じサイズを確保
+					.frame(minWidth: containerViewWidth) // Ensure at least the same size as the container
 					.background {
 						if enableLoop {
 							ScrollViewHelper(
@@ -78,7 +78,7 @@ public struct LoopingTabBar<Content: View>: View {
 			.onPreferenceChange(LoopingItemXDimensionsPreferenceKey.self) { values in
 				let newCenters = values.reduce([String: CGFloat]()) { partialResult, value in
 					var result = partialResult
-					result[value.key] = value.value.midXOnTabContent // 中央位置はviewId毎
+					result[value.key] = value.value.midXOnTabContent // Center position is per viewId
 					return result
 				}
 				if newCenters != tabCentersDictionary {
@@ -89,7 +89,7 @@ public struct LoopingTabBar<Content: View>: View {
 						return partialResult
 					}
 					var result = partialResult
-					result[value.value.index] = value.value.width // 幅はindex毎で良い
+					result[value.value.index] = value.value.width // Width is per index
 					return result
 				}
 				if newWidths != tabWidthsDictionary {
@@ -101,10 +101,10 @@ public struct LoopingTabBar<Content: View>: View {
 					containerMaxX: containerMaxX
 				)
 				normalizeSelectedViewIdIfNeeded()
-				// デバウンスを考慮したアニメーション
+				// Animation with debounce
 				indicatorUpdateTask?.cancel()
 				indicatorUpdateTask = Task { @MainActor in
-					try? await Task.sleep(nanoseconds: 16_000_000) // 約16ms（1フレーム分）
+					try? await Task.sleep(nanoseconds: 16_000_000) // ~16ms (1 frame)
 					guard !Task.isCancelled else {
 						return
 					}
@@ -126,7 +126,7 @@ public struct LoopingTabBar<Content: View>: View {
 			}
 			.onChange(of: selectedTab) { index in
 				selectDestinationView(by: index)
-				// インジケータ
+				// Indicator
 				if let indicator {
 					if let duration = indicator.animationDuration {
 						withAnimation(.easeInOut(duration: duration)) {
@@ -140,7 +140,7 @@ public struct LoopingTabBar<Content: View>: View {
 			.ifLet(indicator, transform: { loopCore, unwrappedIndicator in
 				loopCore
 					.overlay(alignment: .bottomLeading) {
-						// 選択されたViewIdのインジケーターを表示（visible状態のものだけ）
+						// Show indicator for the selected viewId (only visible ones)
 						if let viewId = visibleItems.first(where: { $0.hasPrefix(items[selectedTab].id) }),
 						   let center = tabCentersDictionary[viewId],
 						   indicatorWidth > 0 {
@@ -191,24 +191,24 @@ public struct LoopingTabBar<Content: View>: View {
 		}
 	}
 	
-	/// 選択中のタブ
+	/// The currently selected tab
 	@Binding private var selectedTab: Int
-	/// 実際に選択されているviewId
+	/// The actually selected viewId
 	@State private var selectedViewId: String
-	// ScrollView内で表示状態にあるviewのid
+	// IDs of views currently visible inside the ScrollView
 	@State private var visibleItems: [String] = []
-	/// コンテンツの幅
+	/// Content width
 	@State private var contentViewWidth: CGFloat = 0
-	/// コンテナ(スクロールビュー)の幅
+	/// Container (scroll view) width
 	@State private var containerViewWidth: CGFloat = 0
-	/// コンテナのminX
+	/// Container minX
 	@State private var containerMinX: CGFloat = 0
-	/// コンテナのmaxX
+	/// Container maxX
 	@State private var containerMaxX: CGFloat = 0
-	/// ループ可能か（containerViewWidth / contentViewWidth 変化時のみ更新し、毎フレーム再評価によるチラつきを防ぐ）
+	/// Whether looping is enabled (updated only when containerViewWidth / contentViewWidth changes, to avoid flickering from per-frame re-evaluation)
 	@State private var enableLoop = false
 	
-	/// debounce用のTask
+	/// Task for debouncing
 	@State private var indicatorUpdateTask: Task<Void, Never>?
 	@State private var isDragging = false
 	@State private var isDecelerating = false
@@ -219,12 +219,12 @@ public struct LoopingTabBar<Content: View>: View {
 	private let tabView: (LoopingTabBarItem, Bool) -> Content
 	private let didChangeSelectedTab: ((Int) -> Void)?
 	private let debug: Bool
-	/// 各タブの幅を格納する辞書型
+	/// Dictionary storing the width of each tab
 	@State private var tabWidthsDictionary: [Int: CGFloat] = [:]
 	@State private var indicatorWidth: CGFloat = 0
-	/// lower/center/upper含む、各viewIdを格納する辞書型
+	/// Dictionary storing each viewId, including lower/center/upper
 	///
-	/// NOTE: 複製セルごとに X 座標が異なるため、サフィックス付き viewId をキーとして使用
+	/// NOTE: X coordinates differ per duplicated cell, so suffixed viewIds are used as keys
 	@State private var tabCentersDictionary: [String: CGFloat] = [:]
 	@State private var indicatorOffsetX: CGFloat = 0
 	private let indicatorHeight: CGFloat
@@ -254,13 +254,13 @@ public struct LoopingTabBar<Content: View>: View {
 }
 
 private extension LoopingTabBar {
-	/// selectedViewId を 新しいcenter座標 に修正
+	/// Correct selectedViewId to the new center coordinate
 	func normalizeSelectedViewIdIfNeeded() {
-		// ドラッグ中または慣性スクロール中はスキップ
+		// Skip while dragging or decelerating
 		guard !isDragging, !isDecelerating else {
 			return
 		}
-		// center群のみ表示されているかチェック
+		// Check if only center group items are visible
 		guard !visibleItems.isEmpty,
 			  visibleItems.allSatisfy({ $0.hasSuffix("center") }) else {
 			return
@@ -269,7 +269,7 @@ private extension LoopingTabBar {
 		let baseId = items[selectedTab].id
 		let centerId = ViewGroup.center.idWithSuffix(baseId)
 		
-		// 既に正規化済みならスキップ
+		// Skip if already normalized
 		if selectedViewId == centerId {
 			return
 		}
@@ -289,16 +289,16 @@ private extension LoopingTabBar {
 		}
 	}
 	
-	/// インデックスからセンタリングするViewを決定
+	/// Determine the view to center based on the index
 	func selectDestinationView(by index: Int) {
 		let item = items[index]
 		
-		// 表示中のアイテムからidが一致するものを探す
+		// Find a matching id among currently visible items
 		let destinationViewId: String
 		if let viewId = visibleItems.first(where: { $0.hasPrefix(item.id) }) {
 			destinationViewId = viewId
 		} else {
-			// 表示中のアイテムにはない場合は、`center` を指定。deeplinkによる遷移の場合は可能性あり
+			// If not among visible items, fall back to `center` — possible when navigating via deeplink
 			destinationViewId = ViewGroup.center.idWithSuffix(item.id)
 		}
 		if selectedViewId != destinationViewId {
@@ -307,10 +307,10 @@ private extension LoopingTabBar {
 		}
 	}
 	
-	/// 可視状態にあるアイテムの更新
+	/// Update the set of visible items
 	func updateVisibleItems(itemXDimensions: [String: LoopingItemXDimension], containerMinX: CGFloat, containerMaxX: CGFloat) {
 		let filtered = itemXDimensions.filter { _, dimension in
-			// アイテムとコンテナが重なっているかチェック
+			// Check whether the item overlaps with the container
 			dimension.maxX >= containerMinX && dimension.minX <= containerMaxX
 		}
 		let items = filtered.map(\.key).sorted()
@@ -320,7 +320,7 @@ private extension LoopingTabBar {
 		}
 	}
 	
-	/// インジケーターバーの幅と位置を更新するメソッド
+	/// Updates the width and position of the indicator bar
 	func updateIndicator() {
 		guard let width = tabWidthsDictionary[selectedTab] else {
 			return
@@ -346,7 +346,7 @@ private extension LoopingTabBar {
 				didChangeSelectedTab?(index)
 			}) {
 				tabView(items[index], index == selectedTab)
-					.fixedSize() // 環境によっては縮められることがあるため
+					.fixedSize() // Prevents the view from being compressed in some environments
 					.padding(.horizontal, horizontalPadding / 2)
 					.background(
 						GeometryReader { geometry in
@@ -362,7 +362,7 @@ private extension LoopingTabBar {
 									)]
 								)
 								.onAppear {
-									// 初回表示時に選択中タブの幅を設定
+									// Set selected tab width on first appearance
 									if index == selectedTab {
 										let width = geometry.size.width
 										indicatorWidth = width
@@ -468,11 +468,11 @@ private extension LoopingTabBar {
 		}
 	}
 	
-	/// enableLoop を再評価し、値が変わった時だけ State を更新する
-	/// ヒステリシス: レイアウト遷移中に GeometryReader がコンテナ幅と誤差程度の値を
-	/// 一瞬報告することで enableLoop が高速反転するのを防ぐ
+	/// Re-evaluates enableLoop and updates State only when the value changes
+	/// Hysteresis: prevents enableLoop from rapidly toggling when GeometryReader
+	/// briefly reports a near-container-width value during layout transitions
 	func updateEnableLoop() {
-		// 1px のマージンで有効/無効を判定し、浮動小数点ノイズによる反転を防ぐ
+		// Use a 1px margin for enable/disable decision to prevent toggling due to floating-point noise
 		let shouldEnable = contentViewWidth > containerViewWidth + 1
 		let shouldDisable = contentViewWidth < containerViewWidth - 1
 		let newValue = shouldEnable ? true : shouldDisable ? false : enableLoop
@@ -570,20 +570,20 @@ private struct ScrollViewHelper: UIViewRepresentable {
 	}
 }
 
-/// ループするアイテムのX座標の値
+/// X-axis dimensions of a looping item
 private struct LoopingItemXDimension: Equatable {
 	let index: Int
-	/// タブX開始座標
+	/// Tab start X coordinate
 	let minX: CGFloat
-	/// タブ中心位置
+	/// Tab center X position
 	let midXOnTabContent: CGFloat
-	/// タブX終点座標
+	/// Tab end X coordinate
 	let maxX: CGFloat
-	/// タブ幅
+	/// Tab width
 	let width: CGFloat
 }
 
-/// ループするアイテム全ての X座標の値
+/// X-axis dimensions for all looping items
 private struct LoopingItemXDimensionsPreferenceKey: PreferenceKey {
 	static let defaultValue: [String: LoopingItemXDimension] = [:]
 	
