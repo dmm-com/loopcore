@@ -76,18 +76,24 @@ public struct LoopingTabBar<Content: View>: View {
 			}
 			.coordinateSpace(name: coordinateSpaceName)
 			.onPreferenceChange(LoopingItemXDimensionsPreferenceKey.self) { values in
-				tabCentersDictionary = values.reduce([String: CGFloat]()) { partialResult, value in
+				let newCenters = values.reduce([String: CGFloat]()) { partialResult, value in
 					var result = partialResult
 					result[value.key] = value.value.midXOnTabContent // 中央位置はviewId毎
 					return result
 				}
-				tabWidthsDictionary = values.reduce([Int: CGFloat]()) { partialResult, value in
+				if newCenters != tabCentersDictionary {
+					tabCentersDictionary = newCenters
+				}
+				let newWidths = values.reduce([Int: CGFloat]()) { partialResult, value in
 					guard !partialResult.contains(where: { $0.key == value.value.index }) else {
 						return partialResult
 					}
 					var result = partialResult
 					result[value.value.index] = value.value.width // 幅はindex毎で良い
 					return result
+				}
+				if newWidths != tabWidthsDictionary {
+					tabWidthsDictionary = newWidths
 				}
 				updateVisibleItems(
 					itemXDimensions: values,
@@ -163,6 +169,7 @@ public struct LoopingTabBar<Content: View>: View {
 			})
 			.onChange(of: containerViewWidth) { _ in
 				log("onChange containerViewWidth")
+				updateEnableLoop()
 				scrollProxy.scrollTo(selectedViewId, anchor: .center)
 			}
 		}
@@ -173,6 +180,7 @@ public struct LoopingTabBar<Content: View>: View {
 						containerViewWidth = geometryForContainer.size.width
 						containerMinX = geometryForContainer.frame(in: .global).minX
 						containerMaxX = geometryForContainer.frame(in: .global).maxX
+						updateEnableLoop()
 					}
 					.onChange(of: geometryForContainer.size) { size in
 						containerViewWidth = size.width
@@ -185,6 +193,7 @@ public struct LoopingTabBar<Content: View>: View {
 		}
 		.onChange(of: contentViewWidth) { width in
 			log("contentViewWidth: \(width)")
+			updateEnableLoop()
 		}
 	}
 	
@@ -202,15 +211,13 @@ public struct LoopingTabBar<Content: View>: View {
 	@State private var containerMinX: CGFloat = 0
 	/// コンテナのmaxX
 	@State private var containerMaxX: CGFloat = 0
-	/// ループ可能か
-	private var enableLoop: Bool {
-		contentViewWidth > containerViewWidth
-	}
+	/// ループ可能か（containerViewWidth / contentViewWidth 変化時のみ更新し、毎フレーム再評価によるチラつきを防ぐ）
+	@State private var enableLoop = false
 	
 	/// debounce用のTask
 	@State private var indicatorUpdateTask: Task<Void, Never>?
-	@State private var isDragging: Bool = false
-	@State private var isDecelerating: Bool = false
+	@State private var isDragging = false
+	@State private var isDecelerating = false
 	private let items: [LoopingTabBarItem]
 	private let horizontalPadding: CGFloat
 	private let horizontalInsidePadding: CGFloat = 4.0
@@ -465,6 +472,19 @@ private extension LoopingTabBar {
 			} else {
 				Spacer().frame(minWidth: 0).layoutPriority(-1)
 			}
+		}
+	}
+	
+	/// enableLoop を再評価し、値が変わった時だけ State を更新する
+	/// ヒステリシス: レイアウト遷移中に GeometryReader がコンテナ幅と誤差程度の値を
+	/// 一瞬報告することで enableLoop が高速反転するのを防ぐ
+	func updateEnableLoop() {
+		// 1px のマージンで有効/無効を判定し、浮動小数点ノイズによる反転を防ぐ
+		let shouldEnable = contentViewWidth > containerViewWidth + 1
+		let shouldDisable = contentViewWidth < containerViewWidth - 1
+		let newValue = shouldEnable ? true : shouldDisable ? false : enableLoop
+		if enableLoop != newValue {
+			enableLoop = newValue
 		}
 	}
 }
