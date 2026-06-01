@@ -476,8 +476,8 @@ private extension LoopingTabBar {
 	}
 	
 	/// enableLoop を再評価し、値が変わった時だけ State を更新する
-		/// ヒステリシス: レイアウト遷移中に GeometryReader がコンテナ幅と誤差程度の値を
-		/// 一瞬報告することで enableLoop が高速反転するのを防ぐ
+	/// ヒステリシス: レイアウト遷移中に GeometryReader がコンテナ幅と誤差程度の値を
+	/// 一瞬報告することで enableLoop が高速反転するのを防ぐ
 	func updateEnableLoop() {
 		// 1px のマージンで有効/無効を判定し、浮動小数点ノイズによる反転を防ぐ
 		let shouldEnable = contentViewWidth > containerViewWidth + 1
